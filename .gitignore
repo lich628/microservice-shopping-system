@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# VS Code
+.vscode/
+
+# Java / Maven / Gradle build outputs
+target/
+build/
+out/
+*.class
+
+# Logs
+*.log
+logs/
+
+# Temporary and backup files
+*.swp
+*.swo
+*.save
+*~
+.tmp/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local runtime files
+*.pid
