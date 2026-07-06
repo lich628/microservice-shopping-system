@@ -1,6 +1,8 @@
 package com.chuwa.account_service.controller;
 
 import com.chuwa.account_service.dto.AccountResponse;
+import com.chuwa.account_service.dto.LoginRequest;
+import com.chuwa.account_service.dto.LoginResponse;
 import com.chuwa.account_service.dto.RegisterRequest;
 import com.chuwa.account_service.service.AccountService;
 import jakarta.validation.Valid;
@@ -19,5 +21,10 @@ public class AccountController {
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponse register(@Valid @RequestBody RegisterRequest request) {
         return accountService.register(request);
+    }
+
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return accountService.login(request);
     }
 }

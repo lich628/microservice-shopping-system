@@ -18,7 +18,7 @@ public class SecurityConfig {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/accounts/register").permitAll()
+                        .requestMatchers("/api/accounts/register", "/api/accounts/login").permitAll()
                         .anyRequest().authenticated()
                 )
                 .build();

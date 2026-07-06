@@ -1,10 +1,14 @@
 package com.chuwa.account_service.service;
 
 import com.chuwa.account_service.dto.AccountResponse;
+import com.chuwa.account_service.dto.LoginRequest;
+import com.chuwa.account_service.dto.LoginResponse;
 import com.chuwa.account_service.dto.RegisterRequest;
 import com.chuwa.account_service.entity.Account;
+import com.chuwa.account_service.exception.ApiException;
 import com.chuwa.account_service.repository.AccountRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -17,7 +21,7 @@ public class AccountService {
 
     public AccountResponse register(RegisterRequest request) {
         if (accountRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already exists");
+            throw new ApiException("Email already exists", HttpStatus.BAD_REQUEST);
         }
 
         Account account = Account.builder()
@@ -43,5 +47,21 @@ public class AccountService {
                 .billingAddress(account.getBillingAddress())
                 .paymentMethod(account.getPaymentMethod())
                 .build();
+    }
+
+    public LoginResponse login(LoginRequest request) {
+        Account account = accountRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new ApiException("Invalid email or password", HttpStatus.UNAUTHORIZED));
+
+        if (!passwordEncoder.matches(request.getPassword(), account.getPassword())) {
+            throw new ApiException("Invalid email or password", HttpStatus.UNAUTHORIZED);
+        }
+
+        return new LoginResponse(
+                account.getId(),
+                account.getEmail(),
+                account.getName(),
+                "Login successful"
+        );
     }
 }
