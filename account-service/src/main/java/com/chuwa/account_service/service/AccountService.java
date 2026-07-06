@@ -7,6 +7,7 @@ import com.chuwa.account_service.dto.RegisterRequest;
 import com.chuwa.account_service.entity.Account;
 import com.chuwa.account_service.exception.ApiException;
 import com.chuwa.account_service.repository.AccountRepository;
+import com.chuwa.account_service.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +19,8 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
+
+    private final JwtService jwtService;
 
     public AccountResponse register(RegisterRequest request) {
         if (accountRepository.existsByEmail(request.getEmail())) {
@@ -57,11 +60,14 @@ public class AccountService {
             throw new ApiException("Invalid email or password", HttpStatus.UNAUTHORIZED);
         }
 
+        String token = jwtService.generateToken(account.getId(), account.getEmail());
+
         return new LoginResponse(
                 account.getId(),
                 account.getEmail(),
                 account.getName(),
-                "Login successful"
+                token,
+                "Bearer"
         );
     }
 }
