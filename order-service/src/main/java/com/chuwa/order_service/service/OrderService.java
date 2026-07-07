@@ -1,12 +1,16 @@
 package com.chuwa.order_service.service;
 
+import com.chuwa.order_service.client.ItemClient;
 import com.chuwa.order_service.dto.CreateOrderRequest;
+import com.chuwa.order_service.dto.ItemResponse;
 import com.chuwa.order_service.dto.OrderResponse;
+import com.chuwa.order_service.dto.UpdateInventoryRequest;
 import com.chuwa.order_service.dto.UpdateOrderRequest;
 import com.chuwa.order_service.entity.Order;
 import com.chuwa.order_service.enums.OrderStatus;
 import com.chuwa.order_service.exception.ApiException;
 import com.chuwa.order_service.repository.OrderRepository;
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,19 +24,29 @@ import java.util.UUID;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final ItemClient itemClient;
 
     public OrderResponse createOrder(CreateOrderRequest request) {
+        ItemResponse item = getItemById(request.getItemId());
+
+        if (item.getInventory() < request.getQuantity()) {
+            throw new ApiException("Insufficient inventory", HttpStatus.BAD_REQUEST);
+        }
+
+        int newInventory = item.getInventory() - request.getQuantity();
+        updateItemInventory(item.getId(), newInventory);
+
         Instant now = Instant.now();
-        BigDecimal totalAmount = request.getUnitPrice()
+        BigDecimal totalAmount = item.getUnitPrice()
                 .multiply(BigDecimal.valueOf(request.getQuantity()));
 
         Order order = Order.builder()
                 .id(UUID.randomUUID())
                 .accountId(request.getAccountId())
                 .itemId(request.getItemId())
-                .itemName(request.getItemName())
+                .itemName(item.getName())
                 .quantity(request.getQuantity())
-                .unitPrice(request.getUnitPrice())
+                .unitPrice(item.getUnitPrice())
                 .totalAmount(totalAmount)
                 .status(OrderStatus.CREATED)
                 .createdAt(now)
@@ -40,6 +54,26 @@ public class OrderService {
                 .build();
 
         return mapToResponse(orderRepository.save(order));
+    }
+
+    private ItemResponse getItemById(String itemId) {
+        try {
+            return itemClient.getItemById(itemId);
+        } catch (FeignException.NotFound ex) {
+            throw new ApiException("Item not found", HttpStatus.NOT_FOUND);
+        } catch (FeignException ex) {
+            throw new ApiException("Item service is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private void updateItemInventory(String itemId, int newInventory) {
+        try {
+            itemClient.updateInventory(itemId, new UpdateInventoryRequest(newInventory));
+        } catch (FeignException.NotFound ex) {
+            throw new ApiException("Item not found", HttpStatus.NOT_FOUND);
+        } catch (FeignException ex) {
+            throw new ApiException("Item service is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     public OrderResponse getOrderById(UUID id) {
