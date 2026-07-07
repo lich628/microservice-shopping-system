@@ -27,4 +27,9 @@ public class AccountController {
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return accountService.login(request);
     }
+
+    @GetMapping("/{id}")
+    public AccountResponse getAccountById(@PathVariable Long id) {
+        return accountService.getAccountById(id);
+    }
 }

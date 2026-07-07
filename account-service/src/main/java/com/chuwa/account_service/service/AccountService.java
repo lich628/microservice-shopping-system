@@ -70,4 +70,11 @@ public class AccountService {
                 "Bearer"
         );
     }
+
+    public AccountResponse getAccountById(Long id) {
+        Account account = accountRepository.findById(id)
+                .orElseThrow(() -> new ApiException("Account not found", HttpStatus.NOT_FOUND));
+
+        return mapToResponse(account);
+    }
 }
