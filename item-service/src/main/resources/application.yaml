@@ -1,0 +1,10 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: item-service
+
+  data:
+    mongodb:
+      uri: mongodb://chuwa:chuwa123@localhost:27018/item_db?authSource=admin
