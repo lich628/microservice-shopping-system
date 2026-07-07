@@ -1,9 +1,6 @@
 package com.chuwa.account_service.controller;
 
-import com.chuwa.account_service.dto.AccountResponse;
-import com.chuwa.account_service.dto.LoginRequest;
-import com.chuwa.account_service.dto.LoginResponse;
-import com.chuwa.account_service.dto.RegisterRequest;
+import com.chuwa.account_service.dto.*;
 import com.chuwa.account_service.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,5 +28,13 @@ public class AccountController {
     @GetMapping("/{id}")
     public AccountResponse getAccountById(@PathVariable Long id) {
         return accountService.getAccountById(id);
+    }
+
+    @PutMapping("/{id}")
+    public AccountResponse updateAccount(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateAccountRequest request
+    ) {
+        return accountService.updateAccount(id, request);
     }
 }

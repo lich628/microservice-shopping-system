@@ -1,9 +1,6 @@
 package com.chuwa.account_service.service;
 
-import com.chuwa.account_service.dto.AccountResponse;
-import com.chuwa.account_service.dto.LoginRequest;
-import com.chuwa.account_service.dto.LoginResponse;
-import com.chuwa.account_service.dto.RegisterRequest;
+import com.chuwa.account_service.dto.*;
 import com.chuwa.account_service.entity.Account;
 import com.chuwa.account_service.exception.ApiException;
 import com.chuwa.account_service.repository.AccountRepository;
@@ -76,5 +73,19 @@ public class AccountService {
                 .orElseThrow(() -> new ApiException("Account not found", HttpStatus.NOT_FOUND));
 
         return mapToResponse(account);
+    }
+
+    public AccountResponse updateAccount(Long id, UpdateAccountRequest request) {
+        Account account = accountRepository.findById(id)
+                .orElseThrow(() -> new ApiException("Account not found", HttpStatus.NOT_FOUND));
+
+        account.setName(request.getName());
+        account.setShippingAddress(request.getShippingAddress());
+        account.setBillingAddress(request.getBillingAddress());
+        account.setPaymentMethod(request.getPaymentMethod());
+
+        Account updatedAccount = accountRepository.save(account);
+
+        return mapToResponse(updatedAccount);
     }
 }
