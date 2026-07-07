@@ -1,0 +1,16 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: order-service
+
+  cassandra:
+    contact-points: localhost
+    port: 9042
+    keyspace-name: order_keyspace
+    local-datacenter: datacenter1
+    schema-action: CREATE_IF_NOT_EXISTS
+
+  kafka:
+    bootstrap-servers: localhost:9092
