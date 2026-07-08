@@ -34,3 +34,9 @@ logs/
 
 # Local runtime files
 *.pid
+
+#python related
+.env
+.venv/
+__pycache__/
+*.pyc
