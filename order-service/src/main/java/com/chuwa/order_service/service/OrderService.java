@@ -9,6 +9,7 @@ import com.chuwa.order_service.dto.UpdateOrderRequest;
 import com.chuwa.order_service.entity.Order;
 import com.chuwa.order_service.enums.OrderStatus;
 import com.chuwa.order_service.exception.ApiException;
+import com.chuwa.order_service.kafka.OrderEventProducer;
 import com.chuwa.order_service.repository.OrderRepository;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ItemClient itemClient;
+    private final OrderEventProducer orderEventProducer;
 
     public OrderResponse createOrder(CreateOrderRequest request) {
         ItemResponse item = getItemById(request.getItemId());
@@ -53,7 +55,11 @@ public class OrderService {
                 .updatedAt(now)
                 .build();
 
-        return mapToResponse(orderRepository.save(order));
+        Order savedOrder = orderRepository.save(order);
+
+        orderEventProducer.publishOrderCreatedEvent(savedOrder);
+
+        return mapToResponse(savedOrder);
     }
 
     private ItemResponse getItemById(String itemId) {
