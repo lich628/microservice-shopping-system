@@ -1,0 +1,17 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: ai-assistant-service
+  ai:
+    google:
+      genai:
+        api-key: AQ.Ab8RN6IgIK_G_DzrPW8k9_mCnRC5FpyRI7et_TA7rpuqbZWupA
+        chat:
+          options:
+            model: ${GEMINI_MODEL:gemini-2.5-flash}
+            temperature: 0.3
+
+item-service:
+  url: http://localhost:8082

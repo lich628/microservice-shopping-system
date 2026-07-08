@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Never commit local secrets.
+.env
+application-local.yml
