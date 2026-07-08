@@ -1,0 +1,143 @@
+package com.chuwa.order_service.service;
+
+import com.chuwa.order_service.client.ItemClient;
+import com.chuwa.order_service.dto.CreateOrderRequest;
+import com.chuwa.order_service.dto.ItemResponse;
+import com.chuwa.order_service.dto.OrderResponse;
+import com.chuwa.order_service.dto.UpdateInventoryRequest;
+import com.chuwa.order_service.dto.UpdateOrderRequest;
+import com.chuwa.order_service.entity.Order;
+import com.chuwa.order_service.enums.OrderStatus;
+import com.chuwa.order_service.exception.ApiException;
+import com.chuwa.order_service.kafka.OrderEventProducer;
+import com.chuwa.order_service.repository.OrderRepository;
+import feign.FeignException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final ItemClient itemClient;
+    private final OrderEventProducer orderEventProducer;
+
+    public OrderResponse createOrder(CreateOrderRequest request) {
+        ItemResponse item = getItemById(request.getItemId());
+
+        if (item.getInventory() < request.getQuantity()) {
+            throw new ApiException("Insufficient inventory", HttpStatus.BAD_REQUEST);
+        }
+
+        int newInventory = item.getInventory() - request.getQuantity();
+        updateItemInventory(item.getId(), newInventory);
+
+        Instant now = Instant.now();
+        BigDecimal totalAmount = item.getUnitPrice()
+                .multiply(BigDecimal.valueOf(request.getQuantity()));
+
+        Order order = Order.builder()
+                .id(UUID.randomUUID())
+                .accountId(request.getAccountId())
+                .itemId(request.getItemId())
+                .itemName(item.getName())
+                .quantity(request.getQuantity())
+                .unitPrice(item.getUnitPrice())
+                .totalAmount(totalAmount)
+                .status(OrderStatus.CREATED)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        Order savedOrder = orderRepository.save(order);
+
+        orderEventProducer.publishOrderCreatedEvent(savedOrder);
+
+        return mapToResponse(savedOrder);
+    }
+
+    private ItemResponse getItemById(String itemId) {
+        try {
+            return itemClient.getItemById(itemId);
+        } catch (FeignException.NotFound ex) {
+            throw new ApiException("Item not found", HttpStatus.NOT_FOUND);
+        } catch (FeignException ex) {
+            throw new ApiException("Item service is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private void updateItemInventory(String itemId, int newInventory) {
+        try {
+            itemClient.updateInventory(itemId, new UpdateInventoryRequest(newInventory));
+        } catch (FeignException.NotFound ex) {
+            throw new ApiException("Item not found", HttpStatus.NOT_FOUND);
+        } catch (FeignException ex) {
+            throw new ApiException("Item service is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    public OrderResponse getOrderById(UUID id) {
+        return mapToResponse(findOrderById(id));
+    }
+
+    public OrderResponse updateOrder(UUID id, UpdateOrderRequest request) {
+        Order order = findOrderById(id);
+
+        if (order.getStatus() != OrderStatus.CREATED) {
+            throw new ApiException(
+                    "Only orders with CREATED status can be updated",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        order.setQuantity(request.getQuantity());
+        order.setTotalAmount(
+                order.getUnitPrice().multiply(BigDecimal.valueOf(request.getQuantity()))
+        );
+        order.setUpdatedAt(Instant.now());
+
+        return mapToResponse(orderRepository.save(order));
+    }
+
+    public OrderResponse cancelOrder(UUID id) {
+        Order order = findOrderById(id);
+
+        if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.COMPLETED) {
+            throw new ApiException(
+                    "PAID or COMPLETED orders cannot be cancelled",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setUpdatedAt(Instant.now());
+
+        return mapToResponse(orderRepository.save(order));
+    }
+
+    private Order findOrderById(UUID id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new ApiException("Order not found", HttpStatus.NOT_FOUND));
+    }
+
+    private OrderResponse mapToResponse(Order order) {
+        return OrderResponse.builder()
+                .id(order.getId())
+                .accountId(order.getAccountId())
+                .itemId(order.getItemId())
+                .itemName(order.getItemName())
+                .quantity(order.getQuantity())
+                .unitPrice(order.getUnitPrice())
+                .totalAmount(order.getTotalAmount())
+                .status(order.getStatus())
+                .createdAt(order.getCreatedAt())
+                .updatedAt(order.getUpdatedAt())
+                .build();
+    }
+}
