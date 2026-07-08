@@ -13,6 +13,7 @@ import com.chuwa.order_service.kafka.OrderEventProducer;
 import com.chuwa.order_service.repository.OrderRepository;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +23,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderService {
 
     private final OrderRepository orderRepository;
@@ -84,6 +86,25 @@ public class OrderService {
 
     public OrderResponse getOrderById(UUID id) {
         return mapToResponse(findOrderById(id));
+    }
+
+    public void markOrderAsPaid(UUID orderId) {
+        orderRepository.findById(orderId).ifPresentOrElse(order -> {
+            if (order.getStatus() == OrderStatus.CREATED) {
+                order.setStatus(OrderStatus.PAID);
+                order.setUpdatedAt(Instant.now());
+                orderRepository.save(order);
+                log.info("Order {} status updated from CREATED to PAID", orderId);
+            } else if (order.getStatus() == OrderStatus.PAID) {
+                log.info("Order {} is already PAID; duplicate payment event ignored", orderId);
+            } else {
+                log.warn(
+                        "Order {} has status {}; payment event ignored",
+                        orderId,
+                        order.getStatus()
+                );
+            }
+        }, () -> log.warn("Order {} not found; payment event ignored", orderId));
     }
 
     public OrderResponse updateOrder(UUID id, UpdateOrderRequest request) {
