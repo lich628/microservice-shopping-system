@@ -1,0 +1,6 @@
+CREATE DATABASE IF NOT EXISTS account_db;
+CREATE DATABASE IF NOT EXISTS payment_db;
+
+GRANT ALL PRIVILEGES ON account_db.* TO 'chuwa'@'%';
+GRANT ALL PRIVILEGES ON payment_db.* TO 'chuwa'@'%';
+FLUSH PRIVILEGES;
