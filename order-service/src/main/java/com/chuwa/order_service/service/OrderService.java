@@ -117,6 +117,26 @@ public class OrderService {
         }, () -> log.warn("Order {} not found; payment event ignored", orderId));
     }
 
+    public void markOrderAsRefunded(UUID orderId) {
+        orderRepository.findById(orderId).ifPresentOrElse(order -> {
+            if (order.getStatus() == OrderStatus.PAID) {
+                adjustItemInventory(order.getItemId(), order.getQuantity());
+                order.setStatus(OrderStatus.REFUNDED);
+                order.setUpdatedAt(Instant.now());
+                orderRepository.save(order);
+                log.info("Order {} status updated from PAID to REFUNDED", orderId);
+            } else if (order.getStatus() == OrderStatus.REFUNDED) {
+                log.info("Order {} is already REFUNDED; duplicate refund event ignored", orderId);
+            } else {
+                log.warn(
+                        "Order {} has status {}; refund event ignored",
+                        orderId,
+                        order.getStatus()
+                );
+            }
+        }, () -> log.warn("Order {} not found; refund event ignored", orderId));
+    }
+
     public OrderResponse updateOrder(UUID id, UpdateOrderRequest request) {
         Order order = findOrderById(id);
 
@@ -149,9 +169,9 @@ public class OrderService {
             return mapToResponse(order);
         }
 
-        if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.COMPLETED) {
+        if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.REFUNDED) {
             throw new ApiException(
-                    "PAID or COMPLETED orders cannot be cancelled",
+                    "PAID or REFUNDED orders cannot be cancelled",
                     HttpStatus.BAD_REQUEST
             );
         }
@@ -161,7 +181,10 @@ public class OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(Instant.now());
 
-        return mapToResponse(orderRepository.save(order));
+        Order cancelledOrder = orderRepository.save(order);
+        orderEventProducer.publishOrderCancelledEvent(cancelledOrder);
+
+        return mapToResponse(cancelledOrder);
     }
 
     private Order findOrderById(UUID id) {

@@ -252,6 +252,7 @@ export default function App() {
       setOrder(created)
       setPayment(null)
       rememberOrder(user.accountId, created.id)
+      await syncPaymentByOrder(created.id, 4)
       await Promise.all([loadItems(), loadOrderHistory()])
       document.getElementById('order')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     } catch (error) {
@@ -267,7 +268,6 @@ export default function App() {
     try {
       const current = await api.getOrder(order.id)
       setOrder(current)
-      setOrderQuantity(current.quantity)
       return current
     } catch (error) {
       setError('order', error.message)
@@ -277,11 +277,26 @@ export default function App() {
     }
   }
 
+  const syncPaymentByOrder = async (orderId, attempts = 1) => {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+      try {
+        const currentPayment = await api.getPaymentByOrder(orderId)
+        setPayment(currentPayment)
+        return currentPayment
+      } catch {
+        setPayment(null)
+      }
+    }
+    return null
+  }
+
   const cancelOrder = async () => {
     setBusy('order', true); setError('order', '')
     try {
       const cancelled = await api.cancelOrder(order.id)
       setOrder(cancelled)
+      await syncPaymentByOrder(cancelled.id, 4)
       await loadOrderHistory()
     } catch (error) {
       setError('order', error.message)
@@ -342,6 +357,11 @@ export default function App() {
     setBusy('demo', true); setError('demo', '')
     try {
       setPayment(await api.refundPayment(payment.id))
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, attempt ? 900 : 300))
+        const current = await refreshOrder(true)
+        if (current?.status === 'REFUNDED') break
+      }
       await loadOrderHistory()
     } catch (error) {
       setError('demo', error.message)

@@ -14,13 +14,22 @@ public class OrderEventProducer {
 
     private static final String ORDER_EVENTS_TOPIC = "order-events";
     private static final String ORDER_CREATED = "ORDER_CREATED";
+    private static final String ORDER_CANCELLED = "ORDER_CANCELLED";
 
     private final KafkaTemplate<String, OrderEvent> kafkaTemplate;
 
     public void publishOrderCreatedEvent(Order order) {
+        publishOrderEvent(order, ORDER_CREATED);
+    }
+
+    public void publishOrderCancelledEvent(Order order) {
+        publishOrderEvent(order, ORDER_CANCELLED);
+    }
+
+    private void publishOrderEvent(Order order, String eventType) {
         OrderEvent event = OrderEvent.builder()
                 .eventId(UUID.randomUUID())
-                .eventType(ORDER_CREATED)
+                .eventType(eventType)
                 .orderId(order.getId())
                 .accountId(order.getAccountId())
                 .itemId(order.getItemId())
@@ -29,7 +38,7 @@ public class OrderEventProducer {
                 .unitPrice(order.getUnitPrice())
                 .totalAmount(order.getTotalAmount())
                 .status(order.getStatus())
-                .createdAt(order.getCreatedAt())
+                .createdAt(order.getUpdatedAt())
                 .build();
 
         kafkaTemplate.send(ORDER_EVENTS_TOPIC, order.getId().toString(), event);

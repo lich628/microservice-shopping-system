@@ -143,8 +143,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--blue); box-shado
 .step-pill { border-radius: 99px; background: #eef1f5; padding: 5px 8px; font-size: 10px; color: var(--muted); }
 .status-badge { border-radius: 99px; padding: 5px 8px; font-size: 10px; font-weight: 800; background: #eef1f5; }
 .status-badge.created { color: #815b0c; background: #fff4d5; }
+.status-badge.pending { color: #6f5108; background: #fff4d5; }
 .status-badge.paid, .status-badge.success { color: #08714a; background: #e1f7ed; }
-.status-badge.cancelled, .status-badge.failed { color: #a42b2b; background: #ffe8e8; }
+.status-badge.cancelled { color: #a42b2b; background: #ffe8e8; }
 .status-badge.refunded { color: #4e6090; background: #e9edfa; }
 .details-list { margin: 0; }
 .details-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); padding: 7px 0; border-bottom: 1px solid #edf0f4; font-size: 12px; }

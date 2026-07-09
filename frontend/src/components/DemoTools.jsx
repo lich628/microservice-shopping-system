@@ -150,10 +150,10 @@ export default function DemoTools({ open, onClose, items, payment, onCreateItem,
             </div>
             <div className="stack-form">
               <h3>Update current payment</h3>
-              <label>Status<select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)}><option value="PENDING">PENDING</option><option value="SUCCESS">SUCCESS</option><option value="FAILED">FAILED</option><option value="REFUNDED">REFUNDED</option></select></label>
+              <label>Status<select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)}><option value="PENDING">PENDING</option><option value="SUCCESS">SUCCESS</option><option value="CANCELLED">CANCELLED</option><option value="REFUNDED">REFUNDED</option></select></label>
               <button className="button secondary" disabled={busy || !payment} onClick={() => onUpdatePayment({ status: paymentStatus })} type="button">Update current payment</button>
               <button className="button secondary" disabled={busy || payment?.status !== 'SUCCESS'} onClick={onRefundPayment} type="button">Refund current payment</button>
-              <p className="fine-print">These are demo/admin API surfaces. Refund changes payment status only; the current backend does not restore item inventory or change order status after refund.</p>
+              <p className="fine-print">These are demo/admin API surfaces. The normal refund endpoint publishes a refund event so the order service can mark the order REFUNDED and restore inventory.</p>
             </div>
           </div>
         )}

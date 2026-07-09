@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 public class PaymentEventConsumer {
 
     private static final String PAYMENT_SUCCESS = "PAYMENT_SUCCESS";
+    private static final String PAYMENT_REFUNDED = "PAYMENT_REFUNDED";
 
     private final OrderService orderService;
 
@@ -26,16 +27,21 @@ public class PaymentEventConsumer {
                 event.getPaymentId()
         );
 
-        if (!PAYMENT_SUCCESS.equals(event.getEventType())) {
-            log.info("Ignoring unsupported payment event type: {}", event.getEventType());
-            return;
-        }
-
         if (event.getOrderId() == null) {
-            log.warn("Ignoring PAYMENT_SUCCESS event without an orderId: {}", event.getEventId());
+            log.warn("Ignoring payment event without an orderId: {}", event.getEventId());
             return;
         }
 
-        orderService.markOrderAsPaid(event.getOrderId());
+        if (PAYMENT_SUCCESS.equals(event.getEventType())) {
+            orderService.markOrderAsPaid(event.getOrderId());
+            return;
+        }
+
+        if (PAYMENT_REFUNDED.equals(event.getEventType())) {
+            orderService.markOrderAsRefunded(event.getOrderId());
+            return;
+        }
+
+        log.info("Ignoring unsupported payment event type: {}", event.getEventType());
     }
 }

@@ -90,7 +90,7 @@ Example flow:
 1. Order Service creates an order
 2. Order Service publishes `ORDER_CREATED` event to Kafka
 3. Payment Service processes payment
-4. Payment Service publishes `PAYMENT_SUCCESS` or `PAYMENT_FAILED`
+4. Payment Service publishes `PAYMENT_SUCCESS` or `PAYMENT_REFUNDED`
 5. Order Service consumes payment result event
 6. Order status changes to `PAID` or remains `CREATED`
 
