@@ -33,16 +33,10 @@ public class OrderService {
     public OrderResponse createOrder(CreateOrderRequest request) {
         ItemResponse item = getItemById(request.getItemId());
 
-        if (item.getInventory() < request.getQuantity()) {
-            throw new ApiException("Insufficient inventory", HttpStatus.BAD_REQUEST);
-        }
-
-        int newInventory = item.getInventory() - request.getQuantity();
-        updateItemInventory(item.getId(), newInventory);
+        adjustItemInventory(item.getId(), -request.getQuantity());
 
         Instant now = Instant.now();
-        BigDecimal totalAmount = item.getUnitPrice()
-                .multiply(BigDecimal.valueOf(request.getQuantity()));
+        BigDecimal totalAmount = calculateTotalAmount(item.getUnitPrice(), request.getQuantity());
 
         Order order = Order.builder()
                 .id(UUID.randomUUID())
@@ -84,6 +78,22 @@ public class OrderService {
         }
     }
 
+    private void adjustItemInventory(String itemId, int quantityDelta) {
+        ItemResponse item = getItemById(itemId);
+        int currentInventory = item.getInventory();
+        int newInventory = currentInventory + quantityDelta;
+
+        if (newInventory < 0) {
+            throw new ApiException("Insufficient inventory", HttpStatus.BAD_REQUEST);
+        }
+
+        updateItemInventory(itemId, newInventory);
+    }
+
+    private BigDecimal calculateTotalAmount(BigDecimal unitPrice, int quantity) {
+        return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
+
     public OrderResponse getOrderById(UUID id) {
         return mapToResponse(findOrderById(id));
     }
@@ -117,10 +127,16 @@ public class OrderService {
             );
         }
 
-        order.setQuantity(request.getQuantity());
-        order.setTotalAmount(
-                order.getUnitPrice().multiply(BigDecimal.valueOf(request.getQuantity()))
-        );
+        int oldQuantity = order.getQuantity();
+        int newQuantity = request.getQuantity();
+        int quantityDelta = newQuantity - oldQuantity;
+
+        if (quantityDelta != 0) {
+            adjustItemInventory(order.getItemId(), -quantityDelta);
+        }
+
+        order.setQuantity(newQuantity);
+        order.setTotalAmount(calculateTotalAmount(order.getUnitPrice(), newQuantity));
         order.setUpdatedAt(Instant.now());
 
         return mapToResponse(orderRepository.save(order));
@@ -129,12 +145,18 @@ public class OrderService {
     public OrderResponse cancelOrder(UUID id) {
         Order order = findOrderById(id);
 
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return mapToResponse(order);
+        }
+
         if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.COMPLETED) {
             throw new ApiException(
                     "PAID or COMPLETED orders cannot be cancelled",
                     HttpStatus.BAD_REQUEST
             );
         }
+
+        adjustItemInventory(order.getItemId(), order.getQuantity());
 
         order.setStatus(OrderStatus.CANCELLED);
         order.setUpdatedAt(Instant.now());
