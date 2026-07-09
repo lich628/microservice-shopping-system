@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -38,6 +39,14 @@ public class OrderController {
     @GetMapping("/{id}")
     public OrderResponse getOrderById(@PathVariable UUID id, Authentication authentication) {
         return orderService.getOrderById(id, authenticatedAccountId(authentication));
+    }
+
+    @GetMapping("/account/{accountId}")
+    public List<OrderResponse> getOrdersByAccountId(
+            @PathVariable Long accountId,
+            Authentication authentication
+    ) {
+        return orderService.getOrdersByAccountId(accountId, authenticatedAccountId(authentication));
     }
 
     @PutMapping("/{id}")

@@ -47,6 +47,7 @@ export const api = {
 
   createOrder: (body, token) => request(bases.order, '/api/orders', { method: 'POST', headers: auth(token), body: json(body) }),
   getOrder: (id, token) => request(bases.order, `/api/orders/${id}`, { headers: auth(token) }),
+  getOrdersByAccount: (accountId, token) => request(bases.order, `/api/orders/account/${accountId}`, { headers: auth(token) }),
   updateOrder: (id, quantity, token) => request(bases.order, `/api/orders/${id}`, { method: 'PUT', headers: auth(token), body: json({ quantity }) }),
   cancelOrder: (id, token) => request(bases.order, `/api/orders/${id}/cancel`, { method: 'PUT', headers: auth(token) }),
 

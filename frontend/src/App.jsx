@@ -12,7 +12,6 @@ import OrderHistoryPanel from './components/OrderHistoryPanel.jsx'
 import DemoTools from './components/DemoTools.jsx'
 import AssistantChat from './components/AssistantChat.jsx'
 
-const orderIdsKey = (accountId) => `chuwa.orders.${accountId}`
 const currentOrderKey = (accountId) => `chuwa.currentOrder.${accountId}`
 const chatKey = 'chuwa.assistant.messages'
 
@@ -46,19 +45,8 @@ function storeUser(login) {
   return { token: login.token, accountId: login.id, email: login.email, name: login.name }
 }
 
-function readOrderIds(accountId) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(orderIdsKey(accountId)) || '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
 function rememberOrder(accountId, orderId) {
   if (!accountId || !orderId) return
-  const next = [String(orderId), ...readOrderIds(accountId).filter((id) => id !== String(orderId))].slice(0, 12)
-  localStorage.setItem(orderIdsKey(accountId), JSON.stringify(next))
   localStorage.setItem(currentOrderKey(accountId), String(orderId))
 }
 
@@ -114,19 +102,14 @@ export default function App() {
 
   const loadOrderHistory = useCallback(async () => {
     if (!user) return
-    const ids = readOrderIds(user.accountId)
-    if (!ids.length) {
-      setOrderHistory([])
-      return
-    }
 
     setBusy('history', true); setError('history', '')
     try {
-      const entries = await Promise.all(ids.map(async (id) => {
-        const currentOrder = await api.getOrder(id, user.token)
+      const accountOrders = await api.getOrdersByAccount(user.accountId, user.token)
+      const entries = await Promise.all(accountOrders.map(async (currentOrder) => {
         let currentPayment = null
         try {
-          currentPayment = await api.getPaymentByOrder(id, user.token)
+          currentPayment = await api.getPaymentByOrder(currentOrder.id, user.token)
         } catch {
           currentPayment = null
         }
