@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 const profileForm = (profile, user) => ({
+  email: profile?.email || user?.email || '',
   name: profile?.name || user?.name || '',
+  password: '',
   shippingAddress: profile?.shippingAddress || '',
   billingAddress: profile?.billingAddress || '',
   paymentMethod: profile?.paymentMethod || 'CARD',
@@ -40,7 +42,9 @@ export default function AccountMenu({ user, profile, busy, error, onSave, onLogo
 
   const submit = async (event) => {
     event.preventDefault()
-    await onSave(form)
+    const payload = { ...form }
+    if (!payload.password) delete payload.password
+    await onSave(payload)
     setEditing(false)
   }
 
@@ -76,7 +80,9 @@ export default function AccountMenu({ user, profile, busy, error, onSave, onLogo
             </>
           ) : (
             <form className="stack-form" onSubmit={submit}>
+              <label>Email<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
               <label>Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+              <label>New password<input minLength="6" placeholder="Leave blank to keep current password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
               <label>Shipping address<input value={form.shippingAddress} onChange={(e) => setForm({ ...form, shippingAddress: e.target.value })} /></label>
               <label>Billing address<input value={form.billingAddress} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} /></label>
               <label>Payment method<select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}><option value="CARD">Card</option><option value="PAYPAL">PayPal</option><option value="DEMO_WALLET">Demo wallet</option></select></label>
