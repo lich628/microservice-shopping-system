@@ -48,8 +48,26 @@ public class PaymentService {
                 .orElseGet(() -> submitNewPayment(request, normalizedKey));
     }
 
+    public PaymentResponse submitPayment(
+            SubmitPaymentRequest request,
+            String idempotencyKey,
+            Long authenticatedAccountId
+    ) {
+        if (!request.getAccountId().equals(authenticatedAccountId)) {
+            throw new ApiException("Payment account does not match authenticated account", HttpStatus.FORBIDDEN);
+        }
+
+        return submitPayment(request, idempotencyKey);
+    }
+
     public PaymentResponse getPaymentById(Long id) {
         return mapToResponse(findPaymentById(id));
+    }
+
+    public PaymentResponse getPaymentById(Long id, Long authenticatedAccountId) {
+        Payment payment = findOwnedPayment(id, authenticatedAccountId);
+
+        return mapToResponse(payment);
     }
 
     public PaymentResponse getPaymentByOrderId(UUID orderId) {
@@ -61,8 +79,29 @@ public class PaymentService {
         return mapToResponse(payment);
     }
 
+    public PaymentResponse getPaymentByOrderId(UUID orderId, Long authenticatedAccountId) {
+        Payment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)
+                .stream()
+                .filter(candidate -> candidate.getAccountId().equals(authenticatedAccountId))
+                .findFirst()
+                .orElseThrow(() -> new ApiException("Payment not found", HttpStatus.NOT_FOUND));
+
+        return mapToResponse(payment);
+    }
+
     public PaymentResponse updatePayment(Long id, UpdatePaymentRequest request) {
         Payment payment = findPaymentById(id);
+
+        payment.setAmount(request.getAmount());
+        payment.setPaymentMethod(request.getPaymentMethod());
+        payment.setStatus(request.getStatus());
+        payment.setUpdatedAt(Instant.now());
+
+        return mapToResponse(paymentRepository.save(payment));
+    }
+
+    public PaymentResponse updatePayment(Long id, UpdatePaymentRequest request, Long authenticatedAccountId) {
+        Payment payment = findOwnedPayment(id, authenticatedAccountId);
 
         payment.setAmount(request.getAmount());
         payment.setPaymentMethod(request.getPaymentMethod());
@@ -124,6 +163,12 @@ public class PaymentService {
         paymentEventProducer.publishPaymentRefunded(refundedPayment);
 
         return mapToResponse(refundedPayment);
+    }
+
+    public PaymentResponse refundPayment(Long id, Long authenticatedAccountId) {
+        findOwnedPayment(id, authenticatedAccountId);
+
+        return refundPayment(id);
     }
 
     private PaymentResponse submitNewPayment(SubmitPaymentRequest request, String idempotencyKey) {
@@ -197,6 +242,10 @@ public class PaymentService {
             return order;
         } catch (FeignException.NotFound ex) {
             throw new ApiException("Order not found", HttpStatus.NOT_FOUND);
+        } catch (FeignException.Forbidden ex) {
+            throw new ApiException("Forbidden", HttpStatus.FORBIDDEN);
+        } catch (FeignException.Unauthorized ex) {
+            throw new ApiException("Unauthorized", HttpStatus.UNAUTHORIZED);
         } catch (FeignException ex) {
             throw new ApiException("Order service is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -244,6 +293,16 @@ public class PaymentService {
     private Payment findPaymentById(Long id) {
         return paymentRepository.findById(id)
                 .orElseThrow(() -> new ApiException("Payment not found", HttpStatus.NOT_FOUND));
+    }
+
+    private Payment findOwnedPayment(Long id, Long authenticatedAccountId) {
+        Payment payment = findPaymentById(id);
+
+        if (!payment.getAccountId().equals(authenticatedAccountId)) {
+            throw new ApiException("Forbidden", HttpStatus.FORBIDDEN);
+        }
+
+        return payment;
     }
 
     private PaymentResponse mapToResponse(Payment payment) {

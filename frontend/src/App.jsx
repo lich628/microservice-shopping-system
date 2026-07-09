@@ -123,10 +123,10 @@ export default function App() {
     setBusy('history', true); setError('history', '')
     try {
       const entries = await Promise.all(ids.map(async (id) => {
-        const currentOrder = await api.getOrder(id)
+        const currentOrder = await api.getOrder(id, user.token)
         let currentPayment = null
         try {
-          currentPayment = await api.getPaymentByOrder(id)
+          currentPayment = await api.getPaymentByOrder(id, user.token)
         } catch {
           currentPayment = null
         }
@@ -138,7 +138,7 @@ export default function App() {
     } finally {
       setBusy('history', false)
     }
-  }, [user?.accountId])
+  }, [user?.accountId, user?.token])
 
   useEffect(() => {
     loadItems()
@@ -163,12 +163,12 @@ export default function App() {
       const savedOrderId = localStorage.getItem(currentOrderKey(user.accountId))
       if (!savedOrderId) return
       try {
-        const currentOrder = await api.getOrder(savedOrderId)
+        const currentOrder = await api.getOrder(savedOrderId, user.token)
         setOrder(currentOrder)
         const item = items.find((candidate) => candidate.id === currentOrder.itemId)
         if (item) setSelectedItem(item)
         try {
-          setPayment(await api.getPaymentByOrder(savedOrderId))
+          setPayment(await api.getPaymentByOrder(savedOrderId, user.token))
         } catch {
           setPayment(null)
         }
@@ -248,7 +248,7 @@ export default function App() {
     if (!user || !selectedItem) return
     setBusy('checkout', true); setError('checkout', '')
     try {
-      const created = await api.createOrder({ accountId: user.accountId, itemId: selectedItem.id, quantity })
+      const created = await api.createOrder({ accountId: user.accountId, itemId: selectedItem.id, quantity }, user.token)
       setOrder(created)
       setPayment(null)
       rememberOrder(user.accountId, created.id)
@@ -263,10 +263,10 @@ export default function App() {
   }
 
   const refreshOrder = async (quiet = false) => {
-    if (!order) return null
+    if (!order || !user) return null
     if (!quiet) { setBusy('order', true); setError('order', '') }
     try {
-      const current = await api.getOrder(order.id)
+      const current = await api.getOrder(order.id, user.token)
       setOrder(current)
       return current
     } catch (error) {
@@ -278,10 +278,11 @@ export default function App() {
   }
 
   const syncPaymentByOrder = async (orderId, attempts = 1) => {
+    if (!user) return null
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500))
       try {
-        const currentPayment = await api.getPaymentByOrder(orderId)
+        const currentPayment = await api.getPaymentByOrder(orderId, user.token)
         setPayment(currentPayment)
         return currentPayment
       } catch {
@@ -294,7 +295,7 @@ export default function App() {
   const cancelOrder = async () => {
     setBusy('order', true); setError('order', '')
     try {
-      const cancelled = await api.cancelOrder(order.id)
+      const cancelled = await api.cancelOrder(order.id, user.token)
       setOrder(cancelled)
       await syncPaymentByOrder(cancelled.id, 4)
       await loadOrderHistory()
@@ -310,7 +311,7 @@ export default function App() {
     setBusy('payment', true); setError('payment', '')
     try {
       const key = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
-      const result = await api.submitPayment({ orderId: order.id, accountId: user.accountId, amount: order.totalAmount, paymentMethod }, key)
+      const result = await api.submitPayment({ orderId: order.id, accountId: user.accountId, amount: order.totalAmount, paymentMethod }, key, user.token)
       setPayment(result)
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, attempt ? 900 : 300))
@@ -326,9 +327,13 @@ export default function App() {
   }
 
   const lookupPaymentById = async (paymentId) => {
+    if (!user) {
+      setError('demo', 'Sign in before using payment demo tools.')
+      return
+    }
     setBusy('demo', true); setError('demo', '')
     try {
-      setPayment(await api.getPayment(paymentId))
+      setPayment(await api.getPayment(paymentId, user.token))
     } catch (error) {
       setError('demo', error.message)
     } finally {
@@ -337,14 +342,14 @@ export default function App() {
   }
 
   const updateCurrentPayment = async ({ status }) => {
-    if (!payment) return
+    if (!payment || !user) return
     setBusy('demo', true); setError('demo', '')
     try {
       setPayment(await api.updatePayment(payment.id, {
         amount: payment.amount,
         paymentMethod: payment.paymentMethod,
         status,
-      }))
+      }, user.token))
     } catch (error) {
       setError('demo', error.message)
     } finally {
@@ -353,10 +358,10 @@ export default function App() {
   }
 
   const refundCurrentPayment = async () => {
-    if (!payment) return
+    if (!payment || !user) return
     setBusy('demo', true); setError('demo', '')
     try {
-      setPayment(await api.refundPayment(payment.id))
+      setPayment(await api.refundPayment(payment.id, user.token))
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, attempt ? 900 : 300))
         const current = await refreshOrder(true)

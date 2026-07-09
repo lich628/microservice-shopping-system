@@ -36,3 +36,6 @@ spring:
 
 order-service:
   url: http://localhost:8083
+
+jwt:
+  secret: "chuwa-shopping-project-secret-key-must-be-at-least-32-characters"

@@ -28,6 +28,7 @@ async function request(base, path, options = {}) {
 }
 
 const json = (body) => JSON.stringify(body)
+const auth = (token, extra = {}) => ({ Authorization: `Bearer ${token}`, ...extra })
 
 export const api = {
   register: (body) => request(bases.account, '/api/accounts/register', { method: 'POST', body: json(body) }),
@@ -44,20 +45,20 @@ export const api = {
   createItem: (body) => request(bases.item, '/api/items', { method: 'POST', body: json(body) }),
   updateInventory: (id, inventory) => request(bases.item, `/api/items/${id}/inventory`, { method: 'PUT', body: json({ inventory }) }),
 
-  createOrder: (body) => request(bases.order, '/api/orders', { method: 'POST', body: json(body) }),
-  getOrder: (id) => request(bases.order, `/api/orders/${id}`),
-  updateOrder: (id, quantity) => request(bases.order, `/api/orders/${id}`, { method: 'PUT', body: json({ quantity }) }),
-  cancelOrder: (id) => request(bases.order, `/api/orders/${id}/cancel`, { method: 'PUT' }),
+  createOrder: (body, token) => request(bases.order, '/api/orders', { method: 'POST', headers: auth(token), body: json(body) }),
+  getOrder: (id, token) => request(bases.order, `/api/orders/${id}`, { headers: auth(token) }),
+  updateOrder: (id, quantity, token) => request(bases.order, `/api/orders/${id}`, { method: 'PUT', headers: auth(token), body: json({ quantity }) }),
+  cancelOrder: (id, token) => request(bases.order, `/api/orders/${id}/cancel`, { method: 'PUT', headers: auth(token) }),
 
-  submitPayment: (body, idempotencyKey) => request(bases.payment, '/api/payments', {
+  submitPayment: (body, idempotencyKey, token) => request(bases.payment, '/api/payments', {
     method: 'POST',
-    headers: { 'Idempotency-Key': idempotencyKey },
+    headers: auth(token, { 'Idempotency-Key': idempotencyKey }),
     body: json(body),
   }),
-  getPayment: (paymentId) => request(bases.payment, `/api/payments/${paymentId}`),
-  getPaymentByOrder: (orderId) => request(bases.payment, `/api/payments/order/${orderId}`),
-  updatePayment: (paymentId, body) => request(bases.payment, `/api/payments/${paymentId}`, { method: 'PUT', body: json(body) }),
-  refundPayment: (paymentId) => request(bases.payment, `/api/payments/${paymentId}/refund`, { method: 'PUT' }),
+  getPayment: (paymentId, token) => request(bases.payment, `/api/payments/${paymentId}`, { headers: auth(token) }),
+  getPaymentByOrder: (orderId, token) => request(bases.payment, `/api/payments/order/${orderId}`, { headers: auth(token) }),
+  updatePayment: (paymentId, body, token) => request(bases.payment, `/api/payments/${paymentId}`, { method: 'PUT', headers: auth(token), body: json(body) }),
+  refundPayment: (paymentId, token) => request(bases.payment, `/api/payments/${paymentId}/refund`, { method: 'PUT', headers: auth(token) }),
 
   chat: (message) => request(bases.assistant, '/api/chat', { method: 'POST', body: json({ message }) }),
   assistantHealth: () => request(bases.assistant, '/health'),

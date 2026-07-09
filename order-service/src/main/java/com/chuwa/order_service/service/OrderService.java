@@ -58,6 +58,14 @@ public class OrderService {
         return mapToResponse(savedOrder);
     }
 
+    public OrderResponse createOrder(CreateOrderRequest request, Long authenticatedAccountId) {
+        if (!request.getAccountId().equals(authenticatedAccountId)) {
+            throw new ApiException("Order account does not match authenticated account", HttpStatus.FORBIDDEN);
+        }
+
+        return createOrder(request);
+    }
+
     private ItemResponse getItemById(String itemId) {
         try {
             return itemClient.getItemById(itemId);
@@ -96,6 +104,12 @@ public class OrderService {
 
     public OrderResponse getOrderById(UUID id) {
         return mapToResponse(findOrderById(id));
+    }
+
+    public OrderResponse getOrderById(UUID id, Long authenticatedAccountId) {
+        Order order = findOwnedOrder(id, authenticatedAccountId);
+
+        return mapToResponse(order);
     }
 
     public void markOrderAsPaid(UUID orderId) {
@@ -140,6 +154,38 @@ public class OrderService {
     public OrderResponse updateOrder(UUID id, UpdateOrderRequest request) {
         Order order = findOrderById(id);
 
+        return updateOrder(order, request);
+    }
+
+    public OrderResponse updateOrder(UUID id, UpdateOrderRequest request, Long authenticatedAccountId) {
+        Order order = findOwnedOrder(id, authenticatedAccountId);
+
+        return updateOrder(order, request);
+    }
+
+    public OrderResponse cancelOrder(UUID id) {
+        Order order = findOrderById(id);
+
+        return cancelOrder(order);
+    }
+
+    public OrderResponse cancelOrder(UUID id, Long authenticatedAccountId) {
+        Order order = findOwnedOrder(id, authenticatedAccountId);
+
+        return cancelOrder(order);
+    }
+
+    private Order findOwnedOrder(UUID id, Long authenticatedAccountId) {
+        Order order = findOrderById(id);
+
+        if (!order.getAccountId().equals(authenticatedAccountId)) {
+            throw new ApiException("Forbidden", HttpStatus.FORBIDDEN);
+        }
+
+        return order;
+    }
+
+    private OrderResponse updateOrder(Order order, UpdateOrderRequest request) {
         if (order.getStatus() != OrderStatus.CREATED) {
             throw new ApiException(
                     "Only orders with CREATED status can be updated",
@@ -162,9 +208,7 @@ public class OrderService {
         return mapToResponse(orderRepository.save(order));
     }
 
-    public OrderResponse cancelOrder(UUID id) {
-        Order order = findOrderById(id);
-
+    private OrderResponse cancelOrder(Order order) {
         if (order.getStatus() == OrderStatus.CANCELLED) {
             return mapToResponse(order);
         }
