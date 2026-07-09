@@ -7,6 +7,7 @@ import com.chuwa.order_service.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,25 +28,33 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse createOrder(@Valid @RequestBody CreateOrderRequest request) {
-        return orderService.createOrder(request);
+    public OrderResponse createOrder(
+            @Valid @RequestBody CreateOrderRequest request,
+            Authentication authentication
+    ) {
+        return orderService.createOrder(request, authenticatedAccountId(authentication));
     }
 
     @GetMapping("/{id}")
-    public OrderResponse getOrderById(@PathVariable UUID id) {
-        return orderService.getOrderById(id);
+    public OrderResponse getOrderById(@PathVariable UUID id, Authentication authentication) {
+        return orderService.getOrderById(id, authenticatedAccountId(authentication));
     }
 
     @PutMapping("/{id}")
     public OrderResponse updateOrder(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateOrderRequest request
+            @Valid @RequestBody UpdateOrderRequest request,
+            Authentication authentication
     ) {
-        return orderService.updateOrder(id, request);
+        return orderService.updateOrder(id, request, authenticatedAccountId(authentication));
     }
 
     @PutMapping("/{id}/cancel")
-    public OrderResponse cancelOrder(@PathVariable UUID id) {
-        return orderService.cancelOrder(id);
+    public OrderResponse cancelOrder(@PathVariable UUID id, Authentication authentication) {
+        return orderService.cancelOrder(id, authenticatedAccountId(authentication));
+    }
+
+    private Long authenticatedAccountId(Authentication authentication) {
+        return (Long) authentication.getPrincipal();
     }
 }

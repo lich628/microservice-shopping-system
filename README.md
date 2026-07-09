@@ -90,7 +90,7 @@ Example flow:
 1. Order Service creates an order
 2. Order Service publishes `ORDER_CREATED` event to Kafka
 3. Payment Service processes payment
-4. Payment Service publishes `PAYMENT_SUCCESS` or `PAYMENT_FAILED`
+4. Payment Service publishes `PAYMENT_SUCCESS` or `PAYMENT_REFUNDED`
 5. Order Service consumes payment result event
 6. Order status changes to `PAID` or remains `CREATED`
 
@@ -99,6 +99,52 @@ Example flow:
 - MySQL: Account Service and Payment Service
 - MongoDB: Item Service
 - Cassandra: Order Service
+
+The local Docker setup creates and verifies the required demo databases:
+
+- `account_db`
+- `payment_db`
+- `order_keyspace`
+
+`docker/mysql/init/01-create-databases.sql` initializes MySQL databases for fresh volumes. `start-all.sh` also runs an idempotent setup step so existing MySQL volumes are fixed without deleting local data.
+
+## Local Demo Startup
+
+Before starting the full demo, create a local environment file for secrets:
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env` and set:
+
+```bash
+GEMINI_API_KEY=your-real-gemini-api-key
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+Do not commit `.env`; it is ignored by Git.
+
+Start everything:
+
+```bash
+./start-all.sh
+```
+
+The script starts Docker dependencies, verifies infrastructure readiness, creates missing databases/keyspaces/topics, then starts:
+
+- account-service on `8081`
+- item-service on `8082`
+- order-service on `8083`
+- payment-service on `8084`
+- ai-assistant-service on `8085`
+- frontend on `5173`
+
+Stop everything:
+
+```bash
+./stop-all.sh
+```
 
 ## Main User Flow
 
