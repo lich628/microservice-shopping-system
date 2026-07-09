@@ -3,6 +3,7 @@ package com.chuwa.item_service.controller;
 import com.chuwa.item_service.dto.CreateItemRequest;
 import com.chuwa.item_service.dto.ItemResponse;
 import com.chuwa.item_service.dto.UpdateInventoryRequest;
+import com.chuwa.item_service.dto.UpdateItemRequest;
 import com.chuwa.item_service.service.ItemService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,14 @@ public class ItemController {
     @GetMapping("/{id}")
     public ItemResponse getItemById(@PathVariable String id) {
         return itemService.getItemById(id);
+    }
+
+    @PutMapping("/{id}")
+    public ItemResponse updateItem(
+            @PathVariable String id,
+            @Valid @RequestBody UpdateItemRequest request
+    ) {
+        return itemService.updateItem(id, request);
     }
 
     @PutMapping("/{id}/inventory")

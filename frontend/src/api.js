@@ -43,6 +43,7 @@ export const api = {
   getItems: () => request(bases.item, '/api/items'),
   getItem: (id) => request(bases.item, `/api/items/${id}`),
   createItem: (body) => request(bases.item, '/api/items', { method: 'POST', body: json(body) }),
+  updateItem: (id, body) => request(bases.item, `/api/items/${id}`, { method: 'PUT', body: json(body) }),
   updateInventory: (id, inventory) => request(bases.item, `/api/items/${id}/inventory`, { method: 'PUT', body: json({ inventory }) }),
 
   createOrder: (body, token) => request(bases.order, '/api/orders', { method: 'POST', headers: auth(token), body: json(body) }),

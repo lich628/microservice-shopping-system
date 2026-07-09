@@ -4,6 +4,7 @@ import com.chuwa.item_service.document.Item;
 import com.chuwa.item_service.dto.CreateItemRequest;
 import com.chuwa.item_service.dto.ItemResponse;
 import com.chuwa.item_service.dto.UpdateInventoryRequest;
+import com.chuwa.item_service.dto.UpdateItemRequest;
 import com.chuwa.item_service.exception.ApiException;
 import com.chuwa.item_service.repository.ItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,21 @@ public class ItemService {
         Item item = findItemById(id);
 
         item.setInventory(request.getInventory());
+        Item updatedItem = itemRepository.save(item);
+
+        return mapToResponse(updatedItem);
+    }
+
+    public ItemResponse updateItem(String id, UpdateItemRequest request) {
+        Item item = findItemById(id);
+
+        item.setName(request.getName());
+        item.setUnitPrice(request.getUnitPrice());
+        item.setPictureUrls(request.getPictureUrls());
+        item.setUpc(request.getUpc());
+        item.setMetadata(request.getMetadata());
+        item.setInventory(request.getInventory());
+
         Item updatedItem = itemRepository.save(item);
 
         return mapToResponse(updatedItem);

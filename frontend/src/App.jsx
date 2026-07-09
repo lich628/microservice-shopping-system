@@ -382,6 +382,18 @@ export default function App() {
     }
   }
 
+  const updateItem = async (itemId, body) => {
+    setBusy('demo', true); setError('demo', '')
+    try {
+      await api.updateItem(itemId, body)
+      await loadItems()
+    } catch (error) {
+      setError('demo', error.message)
+    } finally {
+      setBusy('demo', false)
+    }
+  }
+
   const selectHistoryOrder = (entry) => {
     setOrder(entry.order)
     setPayment(entry.payment)
@@ -459,7 +471,7 @@ export default function App() {
       </div>
       <AssistantChat onSend={sendChat} messages={messages} busy={loading.chat} error={errors.chat} />
       <AuthModal open={authModalOpen} user={user} onClose={() => setAuthModalOpen(false)} onLogin={login} onRegister={register} onLogout={logout} busy={loading.auth} error={errors.auth} />
-      <DemoTools open={adminToolsOpen} onClose={() => setAdminToolsOpen(false)} items={items} payment={payment} onCreateItem={createItem} onUpdateInventory={updateInventory} onLookupPayment={lookupPaymentById} onUpdatePayment={updateCurrentPayment} onRefundPayment={refundCurrentPayment} busy={loading.demo} error={errors.demo} />
+      <DemoTools open={adminToolsOpen} onClose={() => setAdminToolsOpen(false)} items={items} payment={payment} onCreateItem={createItem} onUpdateItem={updateItem} onUpdateInventory={updateInventory} onLookupPayment={lookupPaymentById} onUpdatePayment={updateCurrentPayment} onRefundPayment={refundCurrentPayment} busy={loading.demo} error={errors.demo} />
       <ProductModal item={productDetail} onClose={() => setProductDetail(null)} onSelect={selectItem} />
       <footer><a className="brand footer-brand" href="#home"><span className="brand-mark">C</span><span>Chuwa <strong>Shop</strong></span></a><p>Microservices ecommerce demo · React + Vite</p><a href="#home">Back to top ↑</a></footer>
     </div>
