@@ -1,4 +1,8 @@
 const shortId = (id) => id ? `${String(id).slice(0, 8)}…` : '—'
+const paymentStatusForOrder = (order, payment) => {
+  if (order.status === 'CANCELLED' && payment?.status === 'PENDING') return 'CANCELLED'
+  return payment?.status || 'none'
+}
 
 export default function OrderHistoryPanel({ user, orders, busy, error, onRefresh, onSelect }) {
   return (
@@ -23,7 +27,7 @@ export default function OrderHistoryPanel({ user, orders, busy, error, onRefresh
               </span>
               <span>
                 <b className={`status-badge ${String(entry.order.status).toLowerCase()}`}>{entry.order.status}</b>
-                <small>${Number(entry.order.totalAmount).toFixed(2)} · Payment {entry.payment?.status || 'none'}</small>
+                <small>${Number(entry.order.totalAmount).toFixed(2)} · Payment {paymentStatusForOrder(entry.order, entry.payment)}</small>
               </span>
             </button>
           ))}

@@ -108,6 +108,12 @@ start_service "account-service" "account-service" "account-service.log"
 wait_for_port "account-service" 8081
 start_service "item-service" "item-service" "item-service.log"
 wait_for_port "item-service" 8082
+
+echo "Seeding demo catalog items..."
+if ! "$ROOT_DIR/scripts/seed-demo-items.sh"; then
+  echo "WARNING: demo catalog seed failed. You can retry with: ./scripts/seed-demo-items.sh"
+fi
+
 start_service "order-service" "order-service" "order-service.log"
 wait_for_port "order-service" 8083
 start_service "payment-service" "payment-service" "payment-service.log"

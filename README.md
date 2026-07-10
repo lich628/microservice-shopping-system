@@ -8,7 +8,7 @@ The system supports:
 
 - Account creation and login
 - Item browsing and item selection
-- Cart and checkout flow
+- One-item checkout flow aligned with the backend MVP
 - Order creation, update, lookup, and cancellation
 - Payment submission, update, refund, and lookup
 - Kafka-based asynchronous communication
@@ -41,7 +41,7 @@ The Order Service publishes order events to Kafka.
 
 ### Payment Service
 
-Responsible for payment submission, payment update, refund/reversal, payment lookup, and payment event publishing.
+Responsible for pending payment creation, payment submission, payment update, refund/reversal, payment lookup, and payment event publishing.
 
 Database: MySQL
 
@@ -53,20 +53,21 @@ Responsible for shopping-related chatbot interactions.
 
 It can answer item questions, help users find products, explain product details, and assist with checkout/order questions.
 
-Technology: LangChain / LangGraph + Python or Spring AI
+Technology: Spring AI
 
 ### Frontend
 
-A minimal UI for demo purposes.
+A React + Vite UI for class demo purposes.
 
 It demonstrates:
 
 - Account creation and login
 - Item browsing
-- Checkout
-- Order flow
-- Payment flow
+- One-item checkout
+- Order update/cancel/history flow
+- Payment pay/refund flow
 - AI chatbot interaction
+- Admin demo tools for catalog setup
 
 ## Communication
 
@@ -89,10 +90,21 @@ Example flow:
 
 1. Order Service creates an order
 2. Order Service publishes `ORDER_CREATED` event to Kafka
-3. Payment Service processes payment
-4. Payment Service publishes `PAYMENT_SUCCESS` or `PAYMENT_REFUNDED`
-5. Order Service consumes payment result event
-6. Order status changes to `PAID` or remains `CREATED`
+3. Payment Service consumes the order event and creates a `PENDING` payment
+4. User submits payment
+5. Payment Service publishes `PAYMENT_SUCCESS`
+6. Order Service consumes payment result event
+7. Order status changes to `PAID`
+8. If user refunds, Payment Service publishes `PAYMENT_REFUNDED`
+9. Order Service marks the order `REFUNDED` and restores inventory
+
+Cancellation flow:
+
+1. User cancels a `CREATED` order
+2. Order Service restores reserved inventory
+3. Order Service publishes `ORDER_CANCELLED`
+4. Payment Service consumes the event
+5. Payment Service marks the pending payment `CANCELLED`
 
 ## Databases
 
@@ -140,6 +152,14 @@ The script starts Docker dependencies, verifies infrastructure readiness, create
 - ai-assistant-service on `8085`
 - frontend on `5173`
 
+After `item-service` starts, `start-all.sh` also runs:
+
+```bash
+./scripts/seed-demo-items.sh
+```
+
+This idempotently seeds demo catalog items into MongoDB. It checks each product by UPC before inserting, so repeated starts do not create duplicate demo products.
+
 Stop everything:
 
 ```bash
@@ -152,9 +172,71 @@ Stop everything:
 2. User logs in and receives a JWT token
 3. User browses items
 4. User selects an item
-5. User creates an order
-6. User submits payment
-7. Payment result is published through Kafka
-8. Order status is updated
-9. User can update or cancel order
-10. User can chat with shopping assistant
+5. Checkout opens as a floating panel
+6. User chooses quantity and creates an order
+7. User can update quantity or cancel before payment
+8. User submits payment
+9. Payment result is published through Kafka
+10. Order status becomes `PAID`
+11. User can refund a paid order
+12. User can review order history and chat with the shopping assistant
+
+## Demo Catalog
+
+The demo seed script creates 12 products with image URLs that render in the frontend:
+
+- Mechanical Keyboard
+- Wireless Gaming Mouse
+- Ultrabook Laptop 14-inch
+- Noise Cancelling Headphones
+- 27-inch 4K Monitor
+- Fitness Smartwatch
+- Portable Bluetooth Speaker
+- Pour Over Coffee Set
+- Travel Laptop Backpack
+- Minimal LED Desk Lamp
+- Lightweight Running Shoes
+- Insulated Water Bottle
+
+You can rerun the seed manually after item-service is running:
+
+```bash
+./scripts/seed-demo-items.sh
+```
+
+## Tests
+
+Run frontend build:
+
+```bash
+cd frontend
+npm run build
+```
+
+Run backend unit tests:
+
+```bash
+cd account-service && ./mvnw test
+cd item-service && ./mvnw test
+cd order-service && ./mvnw test
+cd payment-service && ./mvnw test
+cd ai-assistant-service && ./mvnw test
+```
+
+The tests focus on service-level business behavior with mocked repositories, clients, and Kafka producers/consumers. This keeps the tests fast and avoids requiring MySQL, MongoDB, Cassandra, Kafka, or Gemini to be running for unit tests.
+
+Important covered flows include:
+
+- account email/password/profile update
+- item update and inventory update
+- order create/update/cancel inventory consistency
+- payment pending/success/cancel/refund state transitions
+- Kafka consumer routing for order cancellation and payment refund
+- assistant health/chat controller behavior
+
+## Notes for Demo
+
+- The backend supports one item per order with quantity. The frontend intentionally uses a selected-item checkout flow instead of a multi-item cart.
+- Payment creation is asynchronous: `ORDER_CREATED` creates a `PENDING` payment through Kafka.
+- Order cancellation is asynchronous for payment status: `ORDER_CANCELLED` changes pending payment to `CANCELLED` through Kafka.
+- Refund is asynchronous for order status: `PAYMENT_REFUNDED` changes order to `REFUNDED` and restores inventory through Kafka.

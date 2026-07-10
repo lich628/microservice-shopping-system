@@ -96,6 +96,21 @@ class PaymentServiceTest {
     }
 
     @Test
+    void cancelPendingPaymentMarksPendingPaymentCancelled() {
+        UUID orderId = UUID.randomUUID();
+        Payment pending = pendingPayment(orderId);
+
+        when(paymentRepository.findFirstByOrderIdAndStatusOrderByCreatedAtDesc(orderId, PaymentStatus.PENDING))
+                .thenReturn(Optional.of(pending));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        paymentService.cancelPendingPayment(orderId);
+
+        assertThat(pending.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        verify(paymentRepository).save(pending);
+    }
+
+    @Test
     void refundPaymentRequiresSuccessfulPayment() {
         Payment pending = pendingPayment(UUID.randomUUID());
         pending.setStatus(PaymentStatus.PENDING);
