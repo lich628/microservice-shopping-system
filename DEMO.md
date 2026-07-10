@@ -149,6 +149,22 @@ cd payment-service && ./mvnw test
 cd ai-assistant-service && ./mvnw test
 ```
 
+JaCoCo reports are generated at:
+
+```text
+target/site/jacoco/index.html
+```
+
+Service-layer coverage after the latest run:
+
+| Service | Service class | Coverage |
+| --- | --- | --- |
+| account-service | AccountService | 47.1% |
+| item-service | ItemService | 66.2% |
+| order-service | OrderService | 52.9% |
+| payment-service | PaymentService | 53.4% |
+| ai-assistant-service | AssistantService | 86.8% |
+
 ## Troubleshooting
 
 ### Products are missing

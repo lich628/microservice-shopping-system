@@ -223,6 +223,22 @@ cd payment-service && ./mvnw test
 cd ai-assistant-service && ./mvnw test
 ```
 
+Each backend service uses JaCoCo. After running tests, open:
+
+```text
+target/site/jacoco/index.html
+```
+
+Current service-layer instruction coverage:
+
+| Service | Service class | Coverage |
+| --- | --- | --- |
+| account-service | AccountService | 47.1% |
+| item-service | ItemService | 66.2% |
+| order-service | OrderService | 52.9% |
+| payment-service | PaymentService | 53.4% |
+| ai-assistant-service | AssistantService | 86.8% |
+
 The tests focus on service-level business behavior with mocked repositories, clients, and Kafka producers/consumers. This keeps the tests fast and avoids requiring MySQL, MongoDB, Cassandra, Kafka, or Gemini to be running for unit tests.
 
 Important covered flows include:
