@@ -43,9 +43,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        String email = jwtService.extractEmail(token);
+        Long accountId = jwtService.extractAccountId(token);
 
-        accountRepository.findByEmail(email).ifPresent(account -> {
+        accountRepository.findById(accountId).ifPresent(account -> {
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             account.getEmail(),

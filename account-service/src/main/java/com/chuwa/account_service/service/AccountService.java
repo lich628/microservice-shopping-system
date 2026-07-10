@@ -79,7 +79,22 @@ public class AccountService {
         Account account = accountRepository.findById(id)
                 .orElseThrow(() -> new ApiException("Account not found", HttpStatus.NOT_FOUND));
 
-        account.setName(request.getName());
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            String email = request.getEmail().trim();
+            accountRepository.findByEmail(email)
+                    .filter(existingAccount -> !existingAccount.getId().equals(id))
+                    .ifPresent(existingAccount -> {
+                        throw new ApiException("Email already exists", HttpStatus.BAD_REQUEST);
+                    });
+            account.setEmail(email);
+        }
+
+        account.setName(request.getName().trim());
+
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            account.setPassword(passwordEncoder.encode(request.getPassword()));
+        }
+
         account.setShippingAddress(request.getShippingAddress());
         account.setBillingAddress(request.getBillingAddress());
         account.setPaymentMethod(request.getPaymentMethod());

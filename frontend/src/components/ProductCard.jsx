@@ -22,7 +22,7 @@ export default function ProductCard({ item, selected, onSelect, onInspect }) {
         <p className="price"><sup>$</sup>{Number(item.unitPrice).toFixed(2)}</p>
         <p className={`inventory ${inStock ? '' : 'out'}`}>{inStock ? `${item.inventory} in stock` : 'Out of stock'}</p>
         <div className="product-actions">
-          <button className="button add-button" disabled={!inStock} onClick={() => onSelect(item)}>{selected ? 'Update checkout' : 'Select item'}</button>
+          <button className="button add-button" disabled={!inStock} onClick={() => onSelect(item)}>{selected ? 'Selected' : 'Select'}</button>
           <button className="button secondary" onClick={() => onInspect(item)}>Details</button>
         </div>
       </div>

@@ -11,8 +11,8 @@ import PaymentPanel from './components/PaymentPanel.jsx'
 import OrderHistoryPanel from './components/OrderHistoryPanel.jsx'
 import DemoTools from './components/DemoTools.jsx'
 import AssistantChat from './components/AssistantChat.jsx'
+import ConfirmModal from './components/ConfirmModal.jsx'
 
-const orderIdsKey = (accountId) => `chuwa.orders.${accountId}`
 const currentOrderKey = (accountId) => `chuwa.currentOrder.${accountId}`
 const chatKey = 'chuwa.assistant.messages'
 
@@ -46,20 +46,16 @@ function storeUser(login) {
   return { token: login.token, accountId: login.id, email: login.email, name: login.name }
 }
 
-function readOrderIds(accountId) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(orderIdsKey(accountId)) || '[]')
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
 function rememberOrder(accountId, orderId) {
   if (!accountId || !orderId) return
-  const next = [String(orderId), ...readOrderIds(accountId).filter((id) => id !== String(orderId))].slice(0, 12)
-  localStorage.setItem(orderIdsKey(accountId), JSON.stringify(next))
   localStorage.setItem(currentOrderKey(accountId), String(orderId))
+}
+
+function normalizePaymentForOrder(order, payment) {
+  if (order?.status === 'CANCELLED' && payment?.status === 'PENDING') {
+    return { ...payment, status: 'CANCELLED' }
+  }
+  return payment
 }
 
 export default function App() {
@@ -73,10 +69,13 @@ export default function App() {
   const [payment, setPayment] = useState(null)
   const [orderHistory, setOrderHistory] = useState([])
   const [search, setSearch] = useState('')
+  const [activePage, setActivePage] = useState('browse')
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [aiStatus, setAiStatus] = useState('Checking…')
   const [messages, setMessages] = useState(initialMessages)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [adminToolsOpen, setAdminToolsOpen] = useState(false)
+  const [confirmation, setConfirmation] = useState(null)
   const [loading, setLoading] = useState({ catalog: true, auth: false, profile: false, checkout: false, order: false, payment: false, history: false, chat: false, demo: false })
   const [errors, setErrors] = useState({})
 
@@ -114,19 +113,14 @@ export default function App() {
 
   const loadOrderHistory = useCallback(async () => {
     if (!user) return
-    const ids = readOrderIds(user.accountId)
-    if (!ids.length) {
-      setOrderHistory([])
-      return
-    }
 
     setBusy('history', true); setError('history', '')
     try {
-      const entries = await Promise.all(ids.map(async (id) => {
-        const currentOrder = await api.getOrder(id, user.token)
+      const accountOrders = await api.getOrdersByAccount(user.accountId, user.token)
+      const entries = await Promise.all(accountOrders.map(async (currentOrder) => {
         let currentPayment = null
         try {
-          currentPayment = await api.getPaymentByOrder(id, user.token)
+          currentPayment = normalizePaymentForOrder(currentOrder, await api.getPaymentByOrder(currentOrder.id, user.token))
         } catch {
           currentPayment = null
         }
@@ -168,7 +162,7 @@ export default function App() {
         const item = items.find((candidate) => candidate.id === currentOrder.itemId)
         if (item) setSelectedItem(item)
         try {
-          setPayment(await api.getPaymentByOrder(savedOrderId, user.token))
+          setPayment(normalizePaymentForOrder(currentOrder, await api.getPaymentByOrder(savedOrderId, user.token)))
         } catch {
           setPayment(null)
         }
@@ -240,8 +234,8 @@ export default function App() {
     setSelectedItem(item)
     setProductDetail(null)
     setQuantity(1)
+    setCheckoutOpen(true)
     setError('checkout', '')
-    document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
   const createOrder = async () => {
@@ -254,11 +248,26 @@ export default function App() {
       rememberOrder(user.accountId, created.id)
       await syncPaymentByOrder(created.id, 4)
       await Promise.all([loadItems(), loadOrderHistory()])
-      document.getElementById('order')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setCheckoutOpen(false)
+      setActivePage('orders')
     } catch (error) {
       setError('checkout', error.message)
     } finally {
       setBusy('checkout', false)
+    }
+  }
+
+  const updateOrderQuantity = async (nextQuantity) => {
+    if (!order || !user) return
+    setBusy('order', true); setError('order', '')
+    try {
+      const updated = await api.updateOrder(order.id, nextQuantity, user.token)
+      setOrder(updated)
+      await Promise.all([loadItems(), loadOrderHistory()])
+    } catch (error) {
+      setError('order', error.message)
+    } finally {
+      setBusy('order', false)
     }
   }
 
@@ -277,14 +286,17 @@ export default function App() {
     }
   }
 
-  const syncPaymentByOrder = async (orderId, attempts = 1) => {
+  const syncPaymentByOrder = async (orderId, attempts = 1, targetStatus = null) => {
     if (!user) return null
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 700))
       try {
         const currentPayment = await api.getPaymentByOrder(orderId, user.token)
         setPayment(currentPayment)
-        return currentPayment
+        if (!targetStatus || currentPayment.status === targetStatus) {
+          return currentPayment
+        }
+        continue
       } catch {
         setPayment(null)
       }
@@ -297,7 +309,8 @@ export default function App() {
     try {
       const cancelled = await api.cancelOrder(order.id, user.token)
       setOrder(cancelled)
-      await syncPaymentByOrder(cancelled.id, 4)
+      const syncedPayment = await syncPaymentByOrder(cancelled.id, 8, 'CANCELLED')
+      setPayment((current) => normalizePaymentForOrder(cancelled, syncedPayment || current))
       await loadOrderHistory()
     } catch (error) {
       setError('order', error.message)
@@ -357,9 +370,9 @@ export default function App() {
     }
   }
 
-  const refundCurrentPayment = async () => {
+  const refundCurrentPayment = async (feedbackKey = 'payment') => {
     if (!payment || !user) return
-    setBusy('demo', true); setError('demo', '')
+    setBusy(feedbackKey, true); setError(feedbackKey, '')
     try {
       setPayment(await api.refundPayment(payment.id, user.token))
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -369,10 +382,52 @@ export default function App() {
       }
       await loadOrderHistory()
     } catch (error) {
-      setError('demo', error.message)
+      setError(feedbackKey, error.message)
     } finally {
-      setBusy('demo', false)
+      setBusy(feedbackKey, false)
     }
+  }
+
+  const runConfirmedAction = async () => {
+    if (!confirmation?.onConfirm) return
+    await confirmation.onConfirm()
+    setConfirmation(null)
+  }
+
+  const confirmCancelOrder = () => {
+    if (!order) return
+    setConfirmation({
+      title: 'Cancel this order?',
+      message: `This will cancel order ${String(order.id).slice(0, 8)} and release reserved inventory. The pending payment will be marked CANCELLED.`,
+      confirmLabel: 'Cancel order',
+      tone: 'danger',
+      busyKey: 'order',
+      onConfirm: cancelOrder,
+    })
+  }
+
+  const confirmPay = (paymentMethod) => {
+    if (!order) return
+    setConfirmation({
+      title: 'Pay this order?',
+      message: `You are about to pay $${Number(order.totalAmount).toFixed(2)} with ${paymentMethod}. The order will become PAID after payment succeeds.`,
+      confirmLabel: 'Pay order',
+      tone: 'primary',
+      busyKey: 'payment',
+      onConfirm: () => pay(paymentMethod),
+    })
+  }
+
+  const confirmRefund = (feedbackKey = 'payment') => {
+    if (!payment) return
+    setConfirmation({
+      title: 'Refund this payment?',
+      message: `This will refund payment #${payment.id}. The order will become REFUNDED and inventory will be restored after the refund event is processed.`,
+      confirmLabel: 'Refund payment',
+      tone: 'danger',
+      busyKey: feedbackKey,
+      onConfirm: () => refundCurrentPayment(feedbackKey),
+    })
   }
 
   const createItem = async (body) => {
@@ -399,13 +454,25 @@ export default function App() {
     }
   }
 
+  const updateItem = async (itemId, body) => {
+    setBusy('demo', true); setError('demo', '')
+    try {
+      await api.updateItem(itemId, body)
+      await loadItems()
+    } catch (error) {
+      setError('demo', error.message)
+    } finally {
+      setBusy('demo', false)
+    }
+  }
+
   const selectHistoryOrder = (entry) => {
     setOrder(entry.order)
-    setPayment(entry.payment)
+    setPayment(normalizePaymentForOrder(entry.order, entry.payment))
     if (user) localStorage.setItem(currentOrderKey(user.accountId), String(entry.order.id))
     const item = items.find((candidate) => candidate.id === entry.order.itemId)
     if (item) setSelectedItem(item)
-    document.getElementById('order')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setActivePage('orders')
   }
 
   const sendChat = async (message) => {
@@ -444,40 +511,64 @@ export default function App() {
         accountError={errors.profile}
       />
       <div className="app-layout">
-        <SideNav onAdminOpen={() => setAdminToolsOpen(true)} />
+        <SideNav activePage={activePage} onPageChange={setActivePage} onAdminOpen={() => setAdminToolsOpen(true)} />
         <main className="content-area">
-          <section className="content-block welcome-block" id="home">
-            <span className="hero-kicker">CHUWA SHOP</span>
-            <h1>Hey, {profile?.name || user?.name || 'shopper'}.</h1>
-            <p>What do you want to shop today?</p>
-            <div className="welcome-actions">
-              <a className="button primary" href="#catalog">Browse catalog</a>
-              <button className="button secondary" onClick={() => document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} type="button">Review checkout</button>
-            </div>
-          </section>
+          {activePage === 'browse' && (
+            <section className="content-block welcome-block" id="home">
+              <span className="hero-kicker">CHUWA SHOP</span>
+              <h1>Hey, {profile?.name || user?.name || 'shopper'}.</h1>
+              <p>What do you want to shop today?</p>
+              <div className="welcome-actions">
+                <button className="button primary" onClick={() => setActivePage('browse')} type="button">Browse</button>
+                <button className="button secondary" onClick={() => setActivePage('orders')} type="button">Review orders</button>
+              </div>
+            </section>
+          )}
 
-          <section className="content-block">
-            <ProductList items={filteredItems} selectedItem={selectedItem} onSelect={selectItem} onInspect={setProductDetail} loading={loading.catalog} error={errors.catalog} onRetry={loadItems} search={search} />
-          </section>
+          {activePage === 'browse' && (
+            <section className="content-block page-block">
+              <ProductList items={filteredItems} selectedItem={selectedItem} onSelect={selectItem} onInspect={setProductDetail} loading={loading.catalog} error={errors.catalog} onRetry={loadItems} search={search} />
+            </section>
+          )}
 
-          <section className="content-block checkout-layout">
-            <CheckoutPanel item={selectedItem} quantity={quantity} setQuantity={setQuantity} user={user} order={order} onCreate={createOrder} onSignIn={() => setAuthModalOpen(true)} busy={loading.checkout} error={errors.checkout} />
-          </section>
-
-          <section className="content-block two-column">
-            <OrderPanel order={order} onCancel={cancelOrder} busy={loading.order} error={errors.order} />
-            <PaymentPanel order={order} payment={payment} profile={profile} onPay={pay} busy={loading.payment} error={errors.payment} />
-          </section>
-
-          <section className="content-block">
-            <OrderHistoryPanel user={user} orders={orderHistory} busy={loading.history} error={errors.history} onRefresh={loadOrderHistory} onSelect={selectHistoryOrder} />
-          </section>
+          {activePage === 'orders' && (
+            <section className="content-block page-block orders-page">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">REVIEW ORDERS</span>
+                  <h1>Orders and payment</h1>
+                  <p>Update or cancel a created order, submit payment, and review your account history.</p>
+                </div>
+                <button className="button secondary" onClick={() => setActivePage('browse')} type="button">Back to browse</button>
+              </div>
+              <div className="two-column">
+                <OrderPanel order={order} onCancel={confirmCancelOrder} onUpdateQuantity={updateOrderQuantity} busy={loading.order} error={errors.order} />
+                <PaymentPanel order={order} payment={payment} profile={profile} onPay={confirmPay} onRefund={() => confirmRefund('payment')} busy={loading.payment} error={errors.payment} />
+              </div>
+              <OrderHistoryPanel user={user} orders={orderHistory} busy={loading.history} error={errors.history} onRefresh={loadOrderHistory} onSelect={selectHistoryOrder} />
+            </section>
+          )}
         </main>
       </div>
+      {checkoutOpen && (
+        <div className="checkout-dock" role="dialog" aria-modal="false" aria-label="Checkout">
+          <CheckoutPanel item={selectedItem} quantity={quantity} setQuantity={setQuantity} user={user} order={order} onCreate={createOrder} onSignIn={() => setAuthModalOpen(true)} onClose={() => setCheckoutOpen(false)} busy={loading.checkout} error={errors.checkout} />
+        </div>
+      )}
       <AssistantChat onSend={sendChat} messages={messages} busy={loading.chat} error={errors.chat} />
       <AuthModal open={authModalOpen} user={user} onClose={() => setAuthModalOpen(false)} onLogin={login} onRegister={register} onLogout={logout} busy={loading.auth} error={errors.auth} />
-      <DemoTools open={adminToolsOpen} onClose={() => setAdminToolsOpen(false)} items={items} payment={payment} onCreateItem={createItem} onUpdateInventory={updateInventory} onLookupPayment={lookupPaymentById} onUpdatePayment={updateCurrentPayment} onRefundPayment={refundCurrentPayment} busy={loading.demo} error={errors.demo} />
+      <DemoTools open={adminToolsOpen} onClose={() => setAdminToolsOpen(false)} items={items} payment={payment} onCreateItem={createItem} onUpdateItem={updateItem} onUpdateInventory={updateInventory} onLookupPayment={lookupPaymentById} onUpdatePayment={updateCurrentPayment} onRefundPayment={() => confirmRefund('demo')} busy={loading.demo} error={errors.demo} />
       <ProductModal item={productDetail} onClose={() => setProductDetail(null)} onSelect={selectItem} />
+      <ConfirmModal
+        open={Boolean(confirmation)}
+        title={confirmation?.title}
+        message={confirmation?.message}
+        confirmLabel={confirmation?.confirmLabel}
+        tone={confirmation?.tone}
+        busy={Boolean(confirmation?.busyKey && loading[confirmation.busyKey])}
+        onConfirm={runConfirmedAction}
+        onCancel={() => setConfirmation(null)}
+      />
       <footer><a className="brand footer-brand" href="#home"><span className="brand-mark">C</span><span>Chuwa <strong>Shop</strong></span></a><p>Microservices ecommerce demo · React + Vite</p><a href="#home">Back to top ↑</a></footer>
     </div>
   )

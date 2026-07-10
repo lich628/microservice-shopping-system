@@ -1,9 +1,15 @@
-export default function CheckoutPanel({ item, quantity, setQuantity, user, order, onCreate, onSignIn, busy, error }) {
+export default function CheckoutPanel({ item, quantity, setQuantity, user, order, onCreate, onSignIn, onClose, busy, error }) {
   const total = item ? Number(item.unitPrice) * quantity : 0
   const maxQuantity = Math.max(0, Math.min(Number(item?.inventory || 0), 10))
   return (
     <section className="panel checkout-panel" id="checkout">
-      <div className="panel-heading"><div><span className="eyebrow">CHECKOUT</span><h2>Review checkout</h2></div><span className="step-pill">1 item limit</span></div>
+      <div className="panel-heading">
+        <div><span className="eyebrow">CHECKOUT</span><h2>Review checkout</h2></div>
+        <div className="panel-actions">
+          <span className="step-pill">1 item limit</span>
+          {onClose && <button className="modal-close inline-close" onClick={onClose} type="button" aria-label="Close checkout">×</button>}
+        </div>
+      </div>
       <ol className="checkout-steps">
         <li className={user ? 'done' : 'current'}>Sign in</li>
         <li className={item ? 'done' : user ? 'current' : ''}>Select item</li>
@@ -18,9 +24,9 @@ export default function CheckoutPanel({ item, quantity, setQuantity, user, order
         <label className="quantity-control">Quantity<select value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>{Array.from({ length: maxQuantity }, (_, i) => i + 1).map((n) => <option key={n}>{n}</option>)}</select></label>
         <div className="order-total"><span>Order total</span><strong>${total.toFixed(2)}</strong></div>
         {!user && <p className="notice">Sign in before creating an order. <button className="inline-link" onClick={onSignIn} type="button">Open login</button></p>}
-        {order && <p className="notice">Current order #{String(order.id).slice(0, 8)} is active. You can still create a new order from the selected item.</p>}
+        {order && <p className="notice">Creating a new order will replace the current active order view after it succeeds.</p>}
         {error && <p className="error-message">{error}</p>}
-        <button className="button primary full" disabled={!user || busy || item.inventory < quantity || maxQuantity < 1} onClick={onCreate}>{busy ? 'Creating order…' : order ? 'Create another order' : 'Create order'}</button>
+        <button className="button primary full" disabled={!user || busy || item.inventory < quantity || maxQuantity < 1} onClick={onCreate}>{busy ? 'Creating order…' : 'Create order'}</button>
       </>}
     </section>
   )

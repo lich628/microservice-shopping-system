@@ -24,21 +24,20 @@ function metadataText(metadata) {
 function itemToForm(item) {
   if (!item) return emptyItem
   return {
-    name: `${item.name} Copy`,
+    name: item.name || '',
     unitPrice: String(item.unitPrice ?? '19.99'),
     pictureUrls: (item.pictureUrls || []).join(', '),
-    upc: item.upc ? `${item.upc}-COPY` : '',
+    upc: item.upc || '',
     metadata: metadataText(item.metadata) || emptyItem.metadata,
     inventory: Number(item.inventory || 0),
   }
 }
 
-export default function DemoTools({ open, onClose, items, payment, onCreateItem, onUpdateInventory, onLookupPayment, onUpdatePayment, onRefundPayment, busy, error }) {
+export default function DemoTools({ open, onClose, items, payment, onCreateItem, onUpdateItem, onUpdateInventory, onLookupPayment, onUpdatePayment, onRefundPayment, busy, error }) {
   const [allowed, setAllowed] = useState(false)
   const [tab, setTab] = useState('create')
   const [itemForm, setItemForm] = useState(emptyItem)
   const [selectedItemId, setSelectedItemId] = useState('')
-  const [inventory, setInventory] = useState(0)
   const [paymentId, setPaymentId] = useState('')
   const [paymentStatus, setPaymentStatus] = useState('SUCCESS')
 
@@ -50,25 +49,32 @@ export default function DemoTools({ open, onClose, items, payment, onCreateItem,
 
   useEffect(() => {
     if (!selectedItem) return
-    setInventory(Number(selectedItem.inventory || 0))
     setItemForm(itemToForm(selectedItem))
   }, [selectedItemId])
 
   if (!open) return null
 
-  const submitItem = (event) => {
-    event.preventDefault()
-    onCreateItem({
+  const itemPayload = () => ({
       name: itemForm.name,
       unitPrice: Number(itemForm.unitPrice),
       pictureUrls: itemForm.pictureUrls ? itemForm.pictureUrls.split(',').map((url) => url.trim()).filter(Boolean) : [],
       upc: itemForm.upc,
       metadata: metadataObject(itemForm.metadata),
       inventory: Number(itemForm.inventory),
-    }).then(() => {
+    })
+
+  const submitItem = (event) => {
+    event.preventDefault()
+    onCreateItem(itemPayload()).then(() => {
       setItemForm(emptyItem)
       setSelectedItemId('')
     })
+  }
+
+  const submitItemUpdate = (event) => {
+    event.preventDefault()
+    if (!selectedItem) return
+    onUpdateItem(selectedItemId, itemPayload())
   }
 
   if (!allowed) {
@@ -100,7 +106,7 @@ export default function DemoTools({ open, onClose, items, payment, onCreateItem,
         </div>
         <div className="tabs admin-tabs">
           <button className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>Create item</button>
-          <button className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>Edit inventory</button>
+          <button className={tab === 'inventory' ? 'active' : ''} onClick={() => setTab('inventory')}>Edit item</button>
           <button className={tab === 'payment' ? 'active' : ''} onClick={() => setTab('payment')}>Payment tools</button>
         </div>
 
@@ -124,20 +130,25 @@ export default function DemoTools({ open, onClose, items, payment, onCreateItem,
         )}
 
         {tab === 'inventory' && (
-          <div className="admin-form-grid">
+          <form className="admin-form-grid" onSubmit={submitItemUpdate}>
             <div className="stack-form">
               <h3>Select item</h3>
               <label>Item<select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}><option value="">Choose item</option>{items.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.inventory} in stock</option>)}</select></label>
               {selectedItem && <dl className="details-list"><div><dt>ID</dt><dd className="mono">{selectedItem.id}</dd></div><div><dt>UPC</dt><dd>{selectedItem.upc}</dd></div><div><dt>Price</dt><dd>${Number(selectedItem.unitPrice).toFixed(2)}</dd></div></dl>}
+              <label>Name<input required disabled={!selectedItem} value={itemForm.name} onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} /></label>
+              <label>Price<input required disabled={!selectedItem} type="number" step="0.01" min="0.01" value={itemForm.unitPrice} onChange={(e) => setItemForm({ ...itemForm, unitPrice: e.target.value })} /></label>
+              <label>UPC<input required disabled={!selectedItem} value={itemForm.upc} onChange={(e) => setItemForm({ ...itemForm, upc: e.target.value })} /></label>
             </div>
             <div className="stack-form">
-              <h3>Edit available backend fields</h3>
-              <label>Inventory<input type="number" min="0" value={inventory} onChange={(e) => setInventory(Number(e.target.value))} /></label>
-              <button className="button primary" disabled={busy || !selectedItem} onClick={() => onUpdateInventory(selectedItemId, inventory)} type="button">{busy ? 'Saving…' : 'Update inventory'}</button>
-              <button className="button secondary" disabled={busy || !selectedItem} onClick={submitItem} type="button">Save item info as new item</button>
-              <p className="notice">The backend does not currently expose an API to edit full item details. Without backend changes, this admin panel can update inventory or save edited item details as a new item.</p>
+              <h3>Edit product details</h3>
+              <label>Inventory<input disabled={!selectedItem} type="number" min="0" value={itemForm.inventory} onChange={(e) => setItemForm({ ...itemForm, inventory: e.target.value })} /></label>
+              <label>Image URLs<input disabled={!selectedItem} value={itemForm.pictureUrls} onChange={(e) => setItemForm({ ...itemForm, pictureUrls: e.target.value })} placeholder="comma separated" /></label>
+              <label>Metadata<textarea disabled={!selectedItem} value={itemForm.metadata} onChange={(e) => setItemForm({ ...itemForm, metadata: e.target.value })} /></label>
+              <button className="button primary" disabled={busy || !selectedItem} type="submit">{busy ? 'Saving…' : 'Save item changes'}</button>
+              <button className="button secondary" disabled={busy || !selectedItem} onClick={() => onUpdateInventory(selectedItemId, Number(itemForm.inventory))} type="button">Update inventory only</button>
+              <p className="fine-print">Full item edits call item-service PUT /api/items/{'{id}'}. Inventory-only updates are kept as a quick demo shortcut.</p>
             </div>
-          </div>
+          </form>
         )}
 
         {tab === 'payment' && (

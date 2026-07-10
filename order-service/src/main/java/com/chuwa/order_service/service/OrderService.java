@@ -7,9 +7,12 @@ import com.chuwa.order_service.dto.OrderResponse;
 import com.chuwa.order_service.dto.UpdateInventoryRequest;
 import com.chuwa.order_service.dto.UpdateOrderRequest;
 import com.chuwa.order_service.entity.Order;
+import com.chuwa.order_service.entity.OrderByAccount;
+import com.chuwa.order_service.entity.OrderByAccountKey;
 import com.chuwa.order_service.enums.OrderStatus;
 import com.chuwa.order_service.exception.ApiException;
 import com.chuwa.order_service.kafka.OrderEventProducer;
+import com.chuwa.order_service.repository.OrderByAccountRepository;
 import com.chuwa.order_service.repository.OrderRepository;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -27,6 +31,7 @@ import java.util.UUID;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final OrderByAccountRepository orderByAccountRepository;
     private final ItemClient itemClient;
     private final OrderEventProducer orderEventProducer;
 
@@ -52,6 +57,7 @@ public class OrderService {
                 .build();
 
         Order savedOrder = orderRepository.save(order);
+        saveOrderByAccount(savedOrder);
 
         orderEventProducer.publishOrderCreatedEvent(savedOrder);
 
@@ -117,7 +123,8 @@ public class OrderService {
             if (order.getStatus() == OrderStatus.CREATED) {
                 order.setStatus(OrderStatus.PAID);
                 order.setUpdatedAt(Instant.now());
-                orderRepository.save(order);
+                Order savedOrder = orderRepository.save(order);
+                saveOrderByAccount(savedOrder);
                 log.info("Order {} status updated from CREATED to PAID", orderId);
             } else if (order.getStatus() == OrderStatus.PAID) {
                 log.info("Order {} is already PAID; duplicate payment event ignored", orderId);
@@ -137,7 +144,8 @@ public class OrderService {
                 adjustItemInventory(order.getItemId(), order.getQuantity());
                 order.setStatus(OrderStatus.REFUNDED);
                 order.setUpdatedAt(Instant.now());
-                orderRepository.save(order);
+                Order savedOrder = orderRepository.save(order);
+                saveOrderByAccount(savedOrder);
                 log.info("Order {} status updated from PAID to REFUNDED", orderId);
             } else if (order.getStatus() == OrderStatus.REFUNDED) {
                 log.info("Order {} is already REFUNDED; duplicate refund event ignored", orderId);
@@ -155,6 +163,24 @@ public class OrderService {
         Order order = findOrderById(id);
 
         return updateOrder(order, request);
+    }
+
+    public List<OrderResponse> getOrdersByAccountId(Long accountId) {
+        return orderByAccountRepository.findByKeyAccountId(accountId)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    public List<OrderResponse> getOrdersByAccountId(
+            Long accountId,
+            Long authenticatedAccountId
+    ) {
+        if (!accountId.equals(authenticatedAccountId)) {
+            throw new ApiException("Forbidden", HttpStatus.FORBIDDEN);
+        }
+
+        return getOrdersByAccountId(accountId);
     }
 
     public OrderResponse updateOrder(UUID id, UpdateOrderRequest request, Long authenticatedAccountId) {
@@ -205,7 +231,10 @@ public class OrderService {
         order.setTotalAmount(calculateTotalAmount(order.getUnitPrice(), newQuantity));
         order.setUpdatedAt(Instant.now());
 
-        return mapToResponse(orderRepository.save(order));
+        Order savedOrder = orderRepository.save(order);
+        saveOrderByAccount(savedOrder);
+
+        return mapToResponse(savedOrder);
     }
 
     private OrderResponse cancelOrder(Order order) {
@@ -226,6 +255,7 @@ public class OrderService {
         order.setUpdatedAt(Instant.now());
 
         Order cancelledOrder = orderRepository.save(order);
+        saveOrderByAccount(cancelledOrder);
         orderEventProducer.publishOrderCancelledEvent(cancelledOrder);
 
         return mapToResponse(cancelledOrder);
@@ -236,7 +266,41 @@ public class OrderService {
                 .orElseThrow(() -> new ApiException("Order not found", HttpStatus.NOT_FOUND));
     }
 
+    private void saveOrderByAccount(Order order) {
+        OrderByAccount orderByAccount = OrderByAccount.builder()
+                .key(new OrderByAccountKey(
+                        order.getAccountId(),
+                        order.getCreatedAt(),
+                        order.getId()
+                ))
+                .itemId(order.getItemId())
+                .itemName(order.getItemName())
+                .quantity(order.getQuantity())
+                .unitPrice(order.getUnitPrice())
+                .totalAmount(order.getTotalAmount())
+                .status(order.getStatus())
+                .updatedAt(order.getUpdatedAt())
+                .build();
+
+        orderByAccountRepository.save(orderByAccount);
+    }
+
     private OrderResponse mapToResponse(Order order) {
+        return OrderResponse.builder()
+                .id(order.getId())
+                .accountId(order.getAccountId())
+                .itemId(order.getItemId())
+                .itemName(order.getItemName())
+                .quantity(order.getQuantity())
+                .unitPrice(order.getUnitPrice())
+                .totalAmount(order.getTotalAmount())
+                .status(order.getStatus())
+                .createdAt(order.getCreatedAt())
+                .updatedAt(order.getUpdatedAt())
+                .build();
+    }
+
+    private OrderResponse mapToResponse(OrderByAccount order) {
         return OrderResponse.builder()
                 .id(order.getId())
                 .accountId(order.getAccountId())
